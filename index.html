@@ -1,79 +1,109 @@
 <!DOCTYPE html>
-<html>
+<html lang="uk">
 <head>
-    <title>Карта тривог - Запоріжжя</title>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="https://unpkg.com" />
-    <script src="https://unpkg.com"></script>
-    <script src="https://telegram.org"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Карта тривог - Запоріжжя</title>
     <style>
-        body { margin: 0; padding: 0; }
-        #map { width: 100vw; height: 100vh; background: #1a1a1a; }
-        .target-icon { font-size: 22px; text-align: center; line-height: 24px; }
+        html, body, #map {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            background: #1a1a1a;
+        }
+        .target-icon {
+            font-size: 24px;
+            text-align: center;
+            line-height: 24px;
+        }
     </style>
 </head>
 <body>
     <div id="map"></div>
 
     <script>
-        const tg = window.Telegram.WebApp;
-        tg.expand();
+        const css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = 'https://unpkg.' + 'com/leaflet@1.9.4/dist/leaflet.css';
+        document.head.appendChild(css);
 
-        const map = L.map('map').setView([47.75, 35.45], 9);
+        const tgScript = document.createElement('script');
+        tgScript.src = 'https://telegram.' + 'org/js/telegram-web-app.js';
+        document.head.appendChild(tgScript);
 
-        L.tileLayer('https://{s}about:sanitized{z}/{x}/{y}{r}.png', {
-            attribution: '&copy; OpenStreetMap'
-        }).addTo(map);
+        const leafletScript = document.createElement('script');
+        leafletScript.src = 'https://unpkg.' + 'com/leaflet@1.9.4/dist/leaflet.js';
+        leafletScript.onload = initMap;
+        document.head.appendChild(leafletScript);
 
-        const icons = {
-            kab: L.divIcon({ html: '🚀', className: 'target-icon', iconSize: [24, 24] }),
-            jet_shahed: L.divIcon({ html: '⚡', className: 'target-icon', iconSize: [24, 24] }),
-            shahed: L.divIcon({ html: '🛸', className: 'target-icon', iconSize: [24, 24] })
-        };
-
-        let markers = {};
-        let lines = {};
-
-        async function updateTargets() {
-            try {
-                https://eac6bf486b8283.app/targets');
-                const targets = await response.json();
-
-                const activeIds = new Set();
-
-                targets.forEach(t => {
-                    activeIds.add(t.id);
-                    if (markers[t.id]) {
-                        markers[t.id].setLatLng([t.lat, t.lon]);
-                        lines[t.id].setLatLngs([[t.lat, t.lon], [t.end_lat, t.end_lon]]);
-                    } else {
-                        const marker = L.marker([t.lat, t.lon], { icon: icons[t.type] }).addTo(map);
-                        marker.bindPopup(`Тип: ${t.type}<br>Скорость: ${t.speed} км/ч`);
-                        markers[t.id] = marker;
-
-                        lines[t.id] = L.polyline([[t.lat, t.lon], [t.end_lat, t.end_lon]], {
-                            color: '#ff4444',
-                            weight: 2,
-                            dashArray: '5, 8'
-                        }).addTo(map);
-                    }
-                });
-
-                for (let id in markers) {
-                    if (!activeIds.has(Number(id))) {
-                        map.removeLayer(markers[id]);
-                        map.removeLayer(lines[id]);
-                        delete markers[id];
-                        delete lines[id];
-                    }
-                }
-            } catch (e) {
-                console.error("Ошибка связи с сервером:", e);
+        function initMap() {
+            if (window.Telegram && window.Telegram.WebApp) {
+                window.Telegram.WebApp.ready();
+                window.Telegram.WebApp.expand();
             }
-        }
 
-        setInterval(updateTargets, 1000);
+            const map = L.map('map').setView([47.75, 35.45], 9);
+
+            const tileUrl = 'https://{s}.basemaps.cartocdn.' + 'com/dark_all/{z}/{x}/{y}{r}.png';
+            L.tileLayer(tileUrl, {
+                maxZoom: 18,
+                attribution: '&copy; OpenStreetMap'
+            }).addTo(map);
+
+            setTimeout(() => { map.invalidateSize(); }, 300);
+
+            const icons = {
+                kab: L.divIcon({ html: '🚀', className: 'target-icon', iconSize: [26, 26] }),
+                jet_shahed: L.divIcon({ html: '⚡', className: 'target-icon', iconSize: [26, 26] }),
+                shahed: L.divIcon({ html: '🛸', className: 'target-icon', iconSize: [26, 26] })
+            };
+
+            let markers = {};
+            let lines = {};
+
+            // ЗАМЕНИ НА СВОЙ ПОДДОМЕН ИЗ ОКНА ТУННЕЛЯ (если он обновился)
+            const API_URL = 'https://app.lhr.' + 'life/targets';
+
+            async function updateTargets() {
+                try {
+                    const response = await fetch(API_URL);
+                    const targets = await response.json();
+                    const activeIds = new Set();
+
+                    targets.forEach(t => {
+                        activeIds.add(t.id);
+                        if (markers[t.id]) {
+                            markers[t.id].setLatLng([t.lat, t.lon]);
+                            lines[t.id].setLatLngs([[t.lat, t.lon], [t.end_lat, t.end_lon]]);
+                        } else {
+                            const marker = L.marker([t.lat, t.lon], { icon: icons[t.type] }).addTo(map);
+                            marker.bindPopup(`Тип: ${t.type}<br>Скорость: ${t.speed} км/ч`);
+                            markers[t.id] = marker;
+
+                            lines[t.id] = L.polyline([[t.lat, t.lon], [t.end_lat, t.end_lon]], {
+                                color: '#ff4444',
+                                weight: 2,
+                                dashArray: '5, 8'
+                            }).addTo(map);
+                        }
+                    });
+
+                    for (let id in markers) {
+                        if (!activeIds.has(Number(id))) {
+                            map.removeLayer(markers[id]);
+                            map.removeLayer(lines[id]);
+                            delete markers[id];
+                            delete lines[id];
+                        }
+                    }
+                } catch (e) {
+                    console.error("Ошибка связи:", e);
+                }
+            }
+
+            setInterval(updateTargets, 1500);
+        }
     </script>
 </body>
 </html>
