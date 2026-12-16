@@ -17,6 +17,9 @@
             text-align: center;
             line-height: 24px;
         }
+        .leaflet-tile-pane {
+            filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+        }
     </style>
 </head>
 <body>
@@ -45,7 +48,7 @@
 
             const map = L.map('map').setView([47.75, 35.45], 9);
 
-            const tileUrl = 'https://{s}.basemaps.cartocdn.' + 'com/dark_all/{z}/{x}/{y}{r}.png';
+            const tileUrl = 'https://{s}.tile.openstreetmap.' + 'org/{z}/{x}/{y}.png';
             L.tileLayer(tileUrl, {
                 maxZoom: 18,
                 attribution: '&copy; OpenStreetMap'
@@ -62,7 +65,7 @@
             let markers = {};
             let lines = {};
 
-            // ЗАМЕНИ НА СВОЙ ПОДДОМЕН ИЗ ОКНА ТУННЕЛЯ (если он обновился)
+            // ЗАМЕНИ ПОДДОМЕН ПЕРЕД .app.lhr, ЕСЛИ ОН ИЗМЕНИЛСЯ В ОКНЕ ТУННЕЛЯ
             const API_URL = 'https://app.lhr.' + 'life/targets';
 
             async function updateTargets() {
