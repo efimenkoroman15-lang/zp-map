@@ -65,7 +65,7 @@
                     }
                 }
             } catch (e) {
-                console.log('Переходим на резервный контур...');
+                console.log('Переходимо на резервний контур...');
             }
 
             const fallbackCoords = [
@@ -95,14 +95,17 @@
             loadOccupiedZone(map);
 
             const icons = {
+                plane: L.divIcon({ html: '✈️', className: 'target-icon', iconSize: [28, 28] }),
                 kab: L.divIcon({ html: '🚀', className: 'target-icon', iconSize: [26, 26] }),
                 jet_shahed: L.divIcon({ html: '⚡', className: 'target-icon', iconSize: [26, 26] }),
-                shahed: L.divIcon({ html: '🛸', className: 'target-icon', iconSize: [26, 26] })
+                shahed: L.divIcon({ html: '🛸', className: 'target-icon', iconSize: [26, 26] }),
+                impact: L.divIcon({ html: '💥', className: 'target-icon', iconSize: [28, 28] })
             };
 
             let markers = {};
             let lines = {};
 
+            // Перевір, чи не змінився піддомен у вікні тунелю на ПК
             const API_URL = 'https://coral-script-listening-providence.trycloudflare.' + 'com/targets';
 
             async function updateTargets() {
@@ -118,12 +121,16 @@
                             lines[t.id].setLatLngs([[t.lat, t.lon], [t.end_lat, t.end_lon]]);
                         } else {
                             const marker = L.marker([t.lat, t.lon], { icon: icons[t.type] }).addTo(map);
-                            marker.bindPopup(`Тип: ${t.type}<br>Скорость: ${t.speed} км/ч`);
+                            if (t.type === 'impact') {
+                                marker.bindPopup('<b>Місце падіння КАБу</b>');
+                            } else {
+                                marker.bindPopup(`<b>${t.label || t.type}</b><br>Швидкість: ${t.speed} км/год`);
+                            }
                             markers[t.id] = marker;
 
                             lines[t.id] = L.polyline([[t.lat, t.lon], [t.end_lat, t.end_lon]], {
-                                color: '#ff4444',
-                                weight: 2,
+                                color: t.type === 'plane' ? '#3399ff' : '#ff4444',
+                                weight: t.type === 'impact' ? 0 : 2,
                                 dashArray: '5, 8'
                             }).addTo(map);
                         }
@@ -138,7 +145,7 @@
                         }
                     }
                 } catch (e) {
-                    console.error("Ошибка связи:", e);
+                    console.error("Помилка зв'язку:", e);
                 }
             }
 
