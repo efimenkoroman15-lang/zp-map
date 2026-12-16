@@ -40,13 +40,50 @@
         leafletScript.onload = initMap;
         document.head.appendChild(leafletScript);
 
+        // Функция загрузки актуальной красной зоны (линии фронта)
+        async function loadOccupiedZone(map) {
+            const baseUrl = 'https://raw.githubusercontent.' + 'com/cyterat/deepstate-map-data/main/data/deepstatemap_data_';
+            
+            // Пробуем загрузить данные за сегодня, вчера или позавчера
+            for (let daysAgo = 0; daysAgo <= 3; daysAgo++) {
+                const d = new Date();
+                d.setDate(d.getDate() - daysAgo);
+                const yyyy = d.getFullYear();
+                const mm = String(d.getMonth() + 1).padStart(2, '0');
+                const dd = String(d.getDate()).padStart(2, '0');
+                const dateStr = `${yyyy}${mm}${dd}`;
+
+                try {
+                    const res = await fetch(`${baseUrl}${dateStr}.geojson`);
+                    if (res.ok) {
+                        const geoData = await res.json();
+                        L.geoJSON(geoData, {
+                            style: function(feature) {
+                                // Закрашиваем оккупированные территории красным
+                                return {
+                                    color: '#ff1a1a',
+                                    fillColor: '#ff0000',
+                                    fillOpacity: 0.32,
+                                    weight: 1.5
+                                };
+                            }
+                        }).addTo(map);
+                        console.log('Линия фронта загружена за дату:', dateStr);
+                        break; // Успешно загрузили, выходим из цикла
+                    }
+                } catch (e) {
+                    console.log('Пробуем предыдущую дату...');
+                }
+            }
+        }
+
         function initMap() {
             if (window.Telegram && window.Telegram.WebApp) {
                 window.Telegram.WebApp.ready();
                 window.Telegram.WebApp.expand();
             }
 
-            const map = L.map('map').setView([47.75, 35.45], 9);
+            const map = L.map('map').setView([47.65, 35.55], 8);
 
             const tileUrl = 'https://{s}.tile.openstreetmap.' + 'org/{z}/{x}/{y}.png';
             L.tileLayer(tileUrl, {
@@ -55,6 +92,9 @@
             }).addTo(map);
 
             setTimeout(() => { map.invalidateSize(); }, 300);
+
+            // Загружаем красную зону на карту
+            loadOccupiedZone(map);
 
             const icons = {
                 kab: L.divIcon({ html: '🚀', className: 'target-icon', iconSize: [26, 26] }),
@@ -65,7 +105,7 @@
             let markers = {};
             let lines = {};
 
-            // ЗАМЕНИ ПОДДОМЕН ПЕРЕД .app.lhr, ЕСЛИ ОН ИЗМЕНИЛСЯ В ОКНЕ ТУННЕЛЯ
+            // ВПИШИ СВОЙ ПОДДОМЕН ИЗ ОКНА ТУННЕЛЯ ПЕРЕД .app.lhr
             const API_URL = 'https://app.lhr.' + 'life/targets';
 
             async function updateTargets() {
