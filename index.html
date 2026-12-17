@@ -1,156 +1,215 @@
 <!DOCTYPE html>
 <html lang="uk">
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Карта тривог - Запоріжжя</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Моніторинг цілей — Запоріжжя</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <style>
         html, body, #map {
-            width: 100%;
             height: 100%;
             margin: 0;
             padding: 0;
-            background: #1a1a1a;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        .controls-panel {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            z-index: 1000;
+            display: flex;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.92);
+            padding: 6px;
+            border-radius: 10px;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18);
+        }
+        .theme-btn {
+            border: 1px solid #d0d7de;
+            background: #ffffff;
+            color: #1f2328;
+            padding: 7px 12px;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .theme-btn.active {
+            background: #0969da;
+            color: #ffffff;
+            border-color: #0969da;
+        }
+        .target-marker {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
         }
         .target-icon {
             font-size: 24px;
-            text-align: center;
-            line-height: 24px;
+            line-height: 1;
+            filter: drop-shadow(0 2px 3px rgba(0,0,0,0.45));
         }
-        .leaflet-tile-pane {
-            filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+        .target-badge {
+            margin-top: 2px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 700;
+            color: #fff;
+            background: rgba(20, 20, 20, 0.85);
+            white-space: nowrap;
+        }
+        .target-badge.arrived {
+            background: #d97706;
+        }
+        .status-bar {
+            position: absolute;
+            bottom: 14px;
+            left: 14px;
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.92);
+            color: #1f2328;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
         }
     </style>
 </head>
 <body>
+    <div class="controls-panel">
+        <button class="theme-btn active" id="btn-light" onclick="setMapStyle('light')">☀️ Світла</button>
+        <button class="theme-btn" id="btn-osm" onclick="setMapStyle('osm')">🗺️ Стандарт</button>
+        <button class="theme-btn" id="btn-dark" onclick="setMapStyle('dark')">🌙 Темна</button>
+    </div>
+
+    <div class="status-bar" id="status">Очікування даних...</div>
     <div id="map"></div>
 
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
-        const css = document.createElement('link');
-        css.rel = 'stylesheet';
-        css.href = 'https://unpkg.' + 'com/leaflet@1.9.4/dist/leaflet.css';
-        document.head.appendChild(css);
+        
+        const API_URL = 'https://investing-harold-struggle-embassy.trycloudflare.com';
 
-        const tgScript = document.createElement('script');
-        tgScript.src = 'https://telegram.' + 'org/js/telegram-web-app.js';
-        document.head.appendChild(tgScript);
+        const map = L.map('map').setView([47.8388, 35.1396], 10);
 
-        const leafletScript = document.createElement('script');
-        leafletScript.src = 'https://unpkg.' + 'com/leaflet@1.9.4/dist/leaflet.js';
-        leafletScript.onload = initMap;
-        document.head.appendChild(leafletScript);
+        const tileLayers = {
+            light: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                maxZoom: 19
+            }),
+            osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors',
+                maxZoom: 19
+            }),
+            dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                maxZoom: 19
+            })
+        };
 
-        async function loadOccupiedZone(map) {
-            const styleRed = {
-                color: '#ff1a1a',
-                fillColor: '#ff0000',
-                fillOpacity: 0.35,
-                weight: 1.5
-            };
+        let currentLayer = tileLayers.light;
+        currentLayer.addTo(map);
 
-            try {
-                const apiUrl = 'https://api.github.' + 'com/repos/cyterat/deepstate-map-data/contents/data';
-                const listRes = await fetch(apiUrl);
-                if (listRes.ok) {
-                    const files = await listRes.json();
-                    const geoFiles = files.filter(f => f.name.endsWith('.geojson'));
-                    if (geoFiles.length > 0) {
-                        const latestFile = geoFiles[geoFiles.length - 1];
-                        const geoRes = await fetch(latestFile.download_url);
-                        if (geoRes.ok) {
-                            const geoData = await geoRes.json();
-                            L.geoJSON(geoData, { style: styleRed }).addTo(map);
-                            return;
-                        }
-                    }
-                }
-            } catch (e) {
-                console.log('Переходимо на резервний контур...');
-            }
+        function setMapStyle(style) {
+            map.removeLayer(currentLayer);
+            currentLayer = tileLayers[style];
+            currentLayer.addTo(map);
 
-            const fallbackCoords = [
-                [47.49, 34.65], [47.43, 35.27], [47.53, 35.37], [47.54, 35.78],
-                [47.62, 36.26], [47.75, 36.65], [47.80, 37.20], [46.70, 38.20],
-                [46.10, 35.00], [46.10, 33.60], [46.80, 33.40], [47.49, 34.65]
-            ];
-            L.polygon(fallbackCoords, styleRed).addTo(map);
+            document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('btn-' + style).classList.add('active');
         }
 
-        function initMap() {
-            if (window.Telegram && window.Telegram.WebApp) {
-                window.Telegram.WebApp.ready();
-                window.Telegram.WebApp.expand();
+        const markers = {};
+        const lines = {};
+
+        function getEmoji(type) {
+            switch (type) {
+                case 'plane': return '✈️';
+                case 'kab': return '💣';
+                case 'geran5': return '🚀';
+                case 'banderol': return '📦';
+                case 'jet_shahed': return '⚡';
+                case 'impact': return '💥';
+                default: return '🛸';
             }
+        }
 
-            const map = L.map('map').setView([47.65, 35.55], 8);
+        async function updateTargets() {
+            try {
+                const response = await fetch(API_URL);
+                const targets = await response.json();
+                const activeIds = new Set(targets.map(t => t.id));
 
-            const tileUrl = 'https://{s}.tile.openstreetmap.' + 'org/{z}/{x}/{y}.png';
-            L.tileLayer(tileUrl, {
-                maxZoom: 18,
-                attribution: '&copy; OpenStreetMap'
-            }).addTo(map);
-
-            setTimeout(() => { map.invalidateSize(); }, 300);
-
-            loadOccupiedZone(map);
-
-            const icons = {
-                plane: L.divIcon({ html: '✈️', className: 'target-icon', iconSize: [28, 28] }),
-                kab: L.divIcon({ html: '🚀', className: 'target-icon', iconSize: [26, 26] }),
-                jet_shahed: L.divIcon({ html: '⚡', className: 'target-icon', iconSize: [26, 26] }),
-                shahed: L.divIcon({ html: '🛸', className: 'target-icon', iconSize: [26, 26] }),
-                impact: L.divIcon({ html: '💥', className: 'target-icon', iconSize: [28, 28] })
-            };
-
-            let markers = {};
-            let lines = {};
-
-            // Перевір, чи не змінився піддомен у вікні тунелю на ПК
-            const API_URL = 'https://coral-script-listening-providence.trycloudflare.' + 'com/targets';
-
-            async function updateTargets() {
-                try {
-                    const response = await fetch(API_URL);
-                    const targets = await response.json();
-                    const activeIds = new Set();
-
-                    targets.forEach(t => {
-                        activeIds.add(t.id);
-                        if (markers[t.id]) {
-                            markers[t.id].setLatLng([t.lat, t.lon]);
-                            lines[t.id].setLatLngs([[t.lat, t.lon], [t.end_lat, t.end_lon]]);
-                        } else {
-                            const marker = L.marker([t.lat, t.lon], { icon: icons[t.type] }).addTo(map);
-                            if (t.type === 'impact') {
-                                marker.bindPopup('<b>Місце падіння КАБу</b>');
-                            } else {
-                                marker.bindPopup(`<b>${t.label || t.type}</b><br>Швидкість: ${t.speed} км/год`);
-                            }
-                            markers[t.id] = marker;
-
-                            lines[t.id] = L.polyline([[t.lat, t.lon], [t.end_lat, t.end_lon]], {
-                                color: t.type === 'plane' ? '#3399ff' : '#ff4444',
-                                weight: t.type === 'impact' ? 0 : 2,
-                                dashArray: '5, 8'
-                            }).addTo(map);
-                        }
-                    });
-
-                    for (let id in markers) {
-                        if (!activeIds.has(Number(id))) {
-                            map.removeLayer(markers[id]);
+                // Видаляємо застарілі мітки
+                for (const id in markers) {
+                    if (!activeIds.has(id)) {
+                        map.removeLayer(markers[id]);
+                        delete markers[id];
+                        if (lines[id]) {
                             map.removeLayer(lines[id]);
-                            delete markers[id];
                             delete lines[id];
                         }
                     }
-                } catch (e) {
-                    console.error("Помилка зв'язку:", e);
                 }
-            }
 
-            setInterval(updateTargets, 1500);
+                targets.forEach(t => {
+                    const emoji = getEmoji(t.type);
+                    const statusText = t.arrived && t.type !== 'impact'
+                        ? `${t.label} (фіксація)`
+                        : `${t.label} • ${t.speed} км/год`;
+
+                    const iconHtml = `
+                        <div class="target-marker">
+                            <div class="target-icon" style="transform: rotate(${t.bearing - 45}deg)">${emoji}</div>
+                            <div class="target-badge ${t.arrived ? 'arrived' : ''}">${statusText}</div>
+                        </div>
+                    `;
+
+                    const customIcon = L.divIcon({
+                        html: iconHtml,
+                        className: '',
+                        iconSize:,
+                        iconAnchor: [45, 23]
+                    });
+
+                    if (markers[t.id]) {
+                        markers[t.id].setLatLng([t.lat, t.lon]);
+                        markers[t.id].setIcon(customIcon);
+                    } else {
+                        markers[t.id] = L.marker([t.lat, t.lon], { icon: customIcon }).addTo(map);
+                    }
+
+// Пунктирна лінія до кінцевої точки, якщо ціль у русі
+                    if (!t.arrived && (t.lat !== t.end_lat || t.lon !== t.end_lon)) {
+                        if (lines[t.id]) {
+                            lines[t.id].setLatLngs([[t.lat, t.lon], [t.end_lat, t.end_lon]]);
+                        } else {
+                            lines[t.id] = L.polyline([[t.lat, t.lon], [t.end_lat, t.end_lon]], {
+                                color: '#dc2626',
+                                weight: 2,
+                                dashArray: '6, 6',
+                                opacity: 0.75
+                            }).addTo(map);
+                        }
+                    } else if (lines[t.id]) {
+                        map.removeLayer(lines[t.id]);
+                        delete lines[t.id];
+                    }
+                });
+
+                document.getElementById('status').textContent = `Активних цілей: ${targets.length}`;
+            } catch (err) {
+                document.getElementById('status').textContent = 'Немає звʼязку з сервером бота';
+            }
         }
+
+        setInterval(updateTargets, 1500);
+        updateTargets();
     </script>
 </body>
 </html>
