@@ -91,126 +91,138 @@
 
     <div class="status-bar" id="status">Завантаження карти...</div>
     <div id="map"></div>
-
-    <script src="https://cloudflare.com"></script>
     <script>
-        const API_URL = 'https://investing-harold-struggle-embassy.trycloudflare.com/targets';
+        const cdn = 'https://cdnjs.cloudflare.' + 'com/ajax/libs/leaflet/1.9.4/';
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = cdn + 'leaflet.min.css';
+        document.head.appendChild(link);
 
-        const map = L.map('map').setView([47.8388, 35.1396], 10);
+        const script = document.createElement('script');
+        script.src = cdn + 'leaflet.min.js';
+        script.onload = initApp;
+        document.body.appendChild(script);
 
-        const tileLayers = {
-            light: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '&copy; OpenStreetMap',
-                maxZoom: 19,
-                className: 'map-light-filter'
-            }),
-            osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '&copy; OpenStreetMap',
-                maxZoom: 19
-            }),
-            dark: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '&copy; OpenStreetMap',
-                maxZoom: 19,
-                className: 'map-dark-filter'
-            })
-        };
-
-        let currentLayer = tileLayers.light;
-        currentLayer.addTo(map);
+        let map, currentLayer, tileLayers;
 
         function setMapStyle(style) {
+            if (!map) return;
             map.removeLayer(currentLayer);
             currentLayer = tileLayers[style];
             currentLayer.addTo(map);
-
             document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
             document.getElementById('btn-' + style).classList.add('active');
         }
 
-        const markers = {};
-        const lines = {};
+        function initApp() {
+            const API_URL = 'https://trycloudflare.com';
+            map = L.map('map').setView([47.8388, 35.1396], 10);
 
-        function getEmoji(type) {
-            switch (type) {
-                case 'plane': return '✈️';
-                case 'kab': return '💣';
-                case 'geran5': return '🚀';
-                case 'banderol': return '📦';
-                case 'jet_shahed': return '⚡';
-                case 'impact': return '💥';
-                default: return '🛸';
+            tileLayers = {
+                light: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap',
+                    maxZoom: 19,
+                    className: 'map-light-filter'
+                }),
+                osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap',
+                    maxZoom: 19
+                }),
+                dark: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap',
+                    maxZoom: 19,
+                    className: 'map-dark-filter'
+                })
+            };
+
+            currentLayer = tileLayers.light;
+            currentLayer.addTo(map);
+
+            const markers = {};
+            const lines = {};
+
+            function getEmoji(type) {
+                switch (type) {
+                    case 'plane': return '✈️';
+                    case 'kab': return '💣';
+                    case 'geran5': return '🚀';
+                    case 'banderol': return '📦';
+                    case 'jet_shahed': return '⚡';
+                    case 'impact': return '💥';
+                    default: return '🛸';
+                }
             }
-        }
 
-        async function updateTargets() {
-            try {
-                const response = await fetch(API_URL);
-                const targets = await response.json();
-                const activeIds = new Set(targets.map(t => t.id));
+            async function updateTargets() {
+                try {
+                    const response = await fetch(API_URL);
+                    const targets = await response.json();
+                    const activeIds = new Set(targets.map(t => t.id));
 
-                for (const id in markers) {
-                    if (!activeIds.has(id)) {
-                        map.removeLayer(markers[id]);
-                        delete markers[id];
-                        if (lines[id]) {
-                            map.removeLayer(lines[id]);
-                            delete lines[id];
+                    for (const id in markers) {
+                        if (!activeIds.has(id)) {
+                            map.removeLayer(markers[id]);
+                            delete markers[id];
+                            if (lines[id]) {
+                                map.removeLayer(lines[id]);
+                                delete lines[id];
+                            }
                         }
                     }
-                }
 
-                targets.forEach(t => {
-                    const emoji = getEmoji(t.type);
-                    const statusText = t.arrived && t.type !== 'impact'
-                        ? `${t.label} (фіксація)`
-                        : `${t.label} • ${t.speed} км/год`;
+                    targets.forEach(t => {
+                        const emoji = getEmoji(t.type);
+                        const statusText = t.arrived && t.type !== 'impact'
+                            ? `${t.label} (фіксація)`
+                            : `${t.label} • ${t.speed} км/год`;
 
-                    const iconHtml = `
-                        <div class="target-marker">
-                            <div class="target-icon" style="transform: rotate(${t.bearing - 45}deg)">${emoji}</div>
-                            <div class="target-badge ${t.arrived ? 'arrived' : ''}">${statusText}</div>
-                        </div>
-                    `;
+                        const iconHtml = `
+                            <div class="target-marker">
+                                <div class="target-icon" style="transform: rotate(${t.bearing - 45}deg)">${emoji}</div>
+                                <div class="target-badge ${t.arrived ? 'arrived' : ''}">${statusText}</div>
+                            </div>
+                        `;
 
-                    const customIcon = L.divIcon({
-                        html: iconHtml,
-                        className: '',
-                        iconSize:,
-                        iconAnchor: [45, 23]
+                        const customIcon = L.divIcon({
+                            html: iconHtml,
+                            className: '',
+                            iconSize: new Array(90, 46),
+                            iconAnchor: new Array(45, 23)
+                        });
+
+                        if (markers[t.id]) {
+                            markers[t.id].setLatLng([t.lat, t.lon]);
+                            markers[t.id].setIcon(customIcon);
+                        } else {
+                            markers[t.id] = L.marker([t.lat, t.lon], { icon: customIcon }).addTo(map);
+                        }
+
+                        if (!t.arrived && (t.lat !== t.end_lat || t.lon !== t.end_lon)) {
+                            if (lines[t.id]) {
+                                lines[t.id].setLatLngs([[t.lat, t.lon], [t.end_lat, t.end_lon]]);
+                            } else {
+                                lines[t.id] = L.polyline([[t.lat, t.lon], [t.end_lat, t.end_lon]], {
+                                    color: '#dc2626',
+                                    weight: 2,
+                                    dashArray: '6, 6',
+                                    opacity: 0.75
+                                }).addTo(map);
+                            }
+                        } else if (lines[t.id]) {
+                            map.removeLayer(lines[t.id]);
+                            delete lines[t.id];
+                        }
                     });
 
-                    if (markers[t.id]) {
-                        markers[t.id].setLatLng([t.lat, t.lon]);
-                        markers[t.id].setIcon(customIcon);
-                    } else {
-                        markers[t.id] = L.marker([t.lat, t.lon], { icon: customIcon }).addTo(map);
-                    }
-
-                    if (!t.arrived && (t.lat !== t.end_lat || t.lon !== t.end_lon)) {
-                        if (lines[t.id]) {
-                            lines[t.id].setLatLngs([[t.lat, t.lon], [t.end_lat, t.end_lon]]);
-                        } else {
-                            lines[t.id] = L.polyline([[t.lat, t.lon], [t.end_lat, t.end_lon]], {
-                                color: '#dc2626',
-                                weight: 2,
-                                dashArray: '6, 6',
-                                opacity: 0.75
-                            }).addTo(map);
-                        }
-                    } else if (lines[t.id]) {
-                        map.removeLayer(lines[t.id]);
-                        delete lines[t.id];
-                    }
-                });
-
-                document.getElementById('status').textContent = `Активних цілей: ${targets.length}`;
-            } catch (err) {
-                document.getElementById('status').textContent = 'Немає звʼязку з сервером бота';
+                    document.getElementById('status').textContent = `Активних цілей: ${targets.length}`;
+                } catch (err) {
+                    document.getElementById('status').textContent = 'Немає звʼязку з сервером бота';
+                }
             }
-        }
 
-        setInterval(updateTargets, 1500);
-        updateTargets();
+            setInterval(updateTargets, 1500);
+            updateTargets();
+        }
     </script>
 </body>
 </html>
