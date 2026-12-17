@@ -8,8 +8,24 @@
         html, body, #map { height: 100%; margin: 0; padding: 0; font-family: sans-serif; }
         .top-bar { position: absolute; top: 12px; right: 12px; z-index: 1000; display: flex; gap: 6px; }
         .btn { padding: 8px 12px; border: 1px solid #999; border-radius: 8px; background: #fff; font-weight: bold; cursor: pointer; }
-        .status { position: absolute; bottom: 12px; left: 12px; z-index: 1000; background: #fff; padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: bold; }
+        .status { position: absolute; bottom: 12px; left: 12px; z-index: 1000; background: rgba(255,255,255,0.9); padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: bold; }
         .dark-mode .leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%); }
+        .target-wrap { display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+        .target-icon { font-size: 22px; line-height: 1; filter: drop-shadow(0 1px 3px rgba(0,0,0,0.45)); }
+        .target-name {
+            margin-top: 2px;
+            font-size: 10px;
+            font-weight: 700;
+            color: #111;
+            background: rgba(255, 255, 255, 0.78);
+            padding: 1px 5px;
+            border-radius: 4px;
+            white-space: nowrap;
+        }
+        .dark-mode .target-name {
+            color: #fff;
+            background: rgba(0, 0, 0, 0.65);
+        }
     </style>
 </head>
 <body>
@@ -40,7 +56,35 @@
                 maxZoom: 19
             }).addTo(map);
 
+            // Червона зона тимчасово окупованої території
+            const occupiedZone = [
+                [47.4600, 34.4000],
+                [47.4500, 35.2500],
+                [47.5550, 35.3600],
+                [47.4600, 35.6000],
+                [47.4400, 35.8500],
+                [47.5600, 36.2800],
+                [47.6200, 36.6500],
+                [46.6000, 37.1000],
+                [46.1000, 35.3000],
+                [46.5000, 34.3000]
+            ];
+            L.polygon(occupiedZone, {
+                color: '#dc2626',
+                weight: 2,
+                fillColor: '#ef4444',
+                fillOpacity: 0.22
+            }).addTo(map);
+
             const markers = {};
+            const lines = {};
+
+            function getEmoji(type) {
+                if (type === 'plane') return '✈️';
+                if (type === 'kab') return '💣';
+                if (type === 'impact') return '💥';
+                return '🚀';
+            }
 
             async function load() {
                 try {
@@ -49,19 +93,43 @@
                     const ids = new Set(data.map(x => x.id));
 
                     for (const k in markers) {
-                        if (!ids.has(k)) { map.removeLayer(markers[k]); delete markers[k]; }
+                        if (!ids.has(k)) {
+                            map.removeLayer(markers[k]);
+                            delete markers[k];
+                            if (lines[k]) {
+                                map.removeLayer(lines[k]);
+                                delete lines[k];
+                            }
+                        }
                     }
 
                     data.forEach(t => {
                         const icon = L.divIcon({
-                            html: `<div style="background:#111;color:#fff;padding:3px 6px;border-radius:4px;font-size:11px;white-space:nowrap;">${t.label} (${t.speed})</div>`,
-                            className: ''
+                            html: `<div class="target-wrap"><div class="target-icon" style="transform: rotate(${t.bearing - 45}deg)">${getEmoji(t.type)}</div><div class="target-name">${t.label}</div></div>`,
+                            className: '',
+                            iconAnchor: [25, 15]
                         });
+
                         if (markers[t.id]) {
                             markers[t.id].setLatLng([t.lat, t.lon]);
                             markers[t.id].setIcon(icon);
                         } else {
                             markers[t.id] = L.marker([t.lat, t.lon], { icon: icon }).addTo(map);
+                        }
+
+                        if (!t.arrived && (t.lat !== t.end_lat || t.lon !== t.end_lon)) {
+                            if (lines[t.id]) {
+                                lines[t.id].setLatLngs([[t.lat, t.lon], [t.end_lat, t.end_lon]]);
+                            } else {
+                                lines[t.id] = L.polyline([[t.lat, t.lon], [t.end_lat, t.end_lon]], {
+                                    color: '#dc2626',
+                                    weight: 2.5,
+                                    dashArray: '7, 7'
+                                }).addTo(map);
+                            }
+                        } else if (lines[t.id]) {
+                            map.removeLayer(lines[t.id]);
+                            delete lines[t.id];
                         }
                     });
                     document.getElementById('st').textContent = 'Цілей на карті: ' + data.length;
