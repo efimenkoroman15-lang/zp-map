@@ -12,7 +12,7 @@
         .dark-mode .leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%); }
         .target-wrap { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
         .icon-row { position: relative; display: inline-flex; align-items: center; gap: 3px; }
-        .target-icon { font-size: 22px; line-height: 1; filter: drop-shadow(0 1px 3px rgba(0,0,0,0.45)); }
+        .target-icon { display: inline-flex; align-items: center; justify-content: center; line-height: 1; filter: drop-shadow(0 1px 3px rgba(0,0,0,0.45)); }
         .target-count {
             padding: 0 5px;
             border-radius: 999px;
@@ -97,7 +97,7 @@
     </div>
     <div class="status" id="st">Підключення...</div>
     <div id="map"></div>
-<script>
+    <script>
         const u = 'https://unpkg.' + 'com/leaflet@1.9.4/dist/';
         const css = document.createElement('link');
         css.rel = 'stylesheet';
@@ -143,15 +143,43 @@
             let selectedId = null;
             let lastFetchMs = Date.now();
 
-            function getEmoji(type) {
-                if (type === 'plane') return '✈️';
-                if (type === 'kab') return '💣';
-                if (type === 'impact') return '💥';
-                if (type === 'molniya') return '⚡';
-                if (type === 'unknown') return '🛸';
-                return '🚀';
+            function getTargetSvg(type) {
+                const s = '#111827';
+                if (type === 'plane') {
+                    return `<svg viewBox="0 0 32 32" width="26" height="26">
+                        <path d="M16 2 L18.5 10 L29 18 L29 21 L18.5 17.5 L18 25 L22 28 L22 30 L16 28 L10 30 L10 28 L14 25 L13.5 17.5 L3 21 L3 18 L13.5 10 Z"
+                              fill="#ef4444" stroke="${s}" stroke-width="1.3" stroke-linejoin="round"/>
+                    </svg>`;
+                }
+                if (type === 'kab') {
+                    return `<svg viewBox="0 0 32 32" width="24" height="24">
+                        <path d="M16 3 C18.3 5.5 19.2 8.2 19.2 11 L19.2 22.5 L22.2 26.2 L22.2 28 L18.4 26.8 L16.8 29.2 L15.2 29.2 L13.6 26.8 L9.8 28 L9.8 26.2 L12.8 22.5 L12.8 11 C12.8 8.2 13.7 5.5 16 3 Z"
+                              fill="#f97316" stroke="${s}" stroke-width="1.3" stroke-linejoin="round"/>
+                    </svg>`;
+                }
+                if (type === 'molniya') {
+                    return `<svg viewBox="0 0 32 32" width="24" height="24">
+                        <path d="M16 4 L17.5 12.5 L30 13 L30 16 L17.5 16.5 L17.2 25.5 L21 25.5 L21 28 L11 28 L11 25.5 L14.8 25.5 L14.5 16.5 L2 16 L2 13 L14.5 12.5 Z"
+                              fill="#eab308" stroke="${s}" stroke-width="1.2" stroke-linejoin="round"/>
+                    </svg>`;
+                }
+                if (type === 'unknown') {
+                    return `<svg viewBox="0 0 32 32" width="24" height="24">
+                        <path d="M16 5 L18.5 12 L28 19 L28 22 L18 19 L18 25 L16 27 L14 25 L14 19 L4 22 L4 19 L13.5 12 Z"
+                              fill="#94a3b8" stroke="${s}" stroke-width="1.3" stroke-linejoin="round"/>
+                    </svg>`;
+                }
+                if (type === 'impact') {
+                    return `<svg viewBox="0 0 32 32" width="24" height="24">
+                        <polygon points="16,2 19.5,11 29,9 22,16.5 29,24 19.5,21.5 16,30 12.5,21.5 3,24 10,16.5 3,9 12.5,11"
+                                 fill="#dc2626" stroke="#fef08a" stroke-width="1.4" stroke-linejoin="round"/>
+                    </svg>`;
+                }
+                return `<svg viewBox="0 0 32 32" width="24" height="24">
+                    <path d="M16 3 L29 25 L23 25 L20 22 L16 24 L12 22 L9 25 L3 25 Z"
+                          fill="#ef4444" stroke="${s}" stroke-width="1.3" stroke-linejoin="round"/>
+                </svg>`;
             }
-
             function formatEta(sec) {
                 const s = Math.max(0, Math.round(sec));
                 const m = Math.floor(s / 60);
@@ -186,7 +214,8 @@
                 selectedId = null;
                 renderCard();
             };
-async function load() {
+
+            async function load() {
                 try {
                     const r = await fetch(API_URL);
                     const data = await r.json();
@@ -209,9 +238,9 @@ async function load() {
                         const cnt = Number(t.count || 1);
                         const badge = cnt >= 2 ? `<span class="target-count">${cnt}</span>` : '';
                         const arc = t.circling ? '<span class="circling-arc"></span>' : '';
-                        const rot = (t.type === 'molniya' || t.type === 'unknown' || t.circling) ? 0 : (t.bearing - 45);
+                        const rot = (t.type === 'impact' || t.circling) ? 0 : (t.bearing || 0);
                         const icon = L.divIcon({
-                            html: `<div class="target-wrap"><div class="icon-row"><div class="target-icon" style="transform: rotate(${rot}deg)">${getEmoji(t.type)}</div>${arc}${badge}</div><div class="target-name">${t.label}</div></div>`,
+                            html: `<div class="target-wrap"><div class="icon-row"><div class="target-icon" style="transform: rotate(${rot}deg)">${getTargetSvg(t.type)}</div>${arc}${badge}</div><div class="target-name">${t.label}</div></div>`,
                             className: '',
                             iconAnchor: [25, 15]
                         });
