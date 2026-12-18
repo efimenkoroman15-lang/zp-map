@@ -10,7 +10,7 @@
         .btn { padding: 8px 12px; border: 1px solid #999; border-radius: 8px; background: #fff; font-weight: bold; cursor: pointer; }
         .status { position: absolute; bottom: 12px; left: 12px; z-index: 1000; background: rgba(255,255,255,0.9); padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: bold; }
         .dark-mode .leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%); }
-        .target-wrap { display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+        .target-wrap { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
         .target-icon { font-size: 22px; line-height: 1; filter: drop-shadow(0 1px 3px rgba(0,0,0,0.45)); }
         .target-name {
             margin-top: 2px;
@@ -26,6 +26,39 @@
             color: #fff;
             background: rgba(0, 0, 0, 0.65);
         }
+        .target-card {
+            display: none;
+            position: absolute;
+            bottom: 48px;
+            left: 12px;
+            z-index: 1100;
+            min-width: 220px;
+            max-width: calc(100vw - 48px);
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.95);
+            color: #111;
+            font-size: 13px;
+            line-height: 1.45;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+        }
+        .dark-mode .target-card {
+            background: rgba(18, 22, 29, 0.94);
+            color: #f3f6fa;
+        }
+        .target-card .row { margin: 2px 0; }
+        .target-card .lbl { opacity: 0.7; }
+        .target-card .close-btn {
+            float: right;
+            margin-left: 8px;
+            border: 0;
+            background: none;
+            color: inherit;
+            font-size: 18px;
+            line-height: 1;
+            cursor: pointer;
+            opacity: 0.7;
+        }
     </style>
 </head>
 <body>
@@ -33,9 +66,14 @@
         <button class="btn" onclick="document.body.classList.remove('dark-mode')">☀️ Світла</button>
         <button class="btn" onclick="document.body.classList.add('dark-mode')">🌙 Темна</button>
     </div>
+    <div class="target-card" id="target-card">
+        <button class="close-btn" id="tc-close" aria-label="Закрити">&times;</button>
+        <div class="row"><span class="lbl">Звідки:</span> <b id="tc-from">—</b></div>
+        <div class="row"><span class="lbl">Куди:</span> <b id="tc-to">—</b></div>
+        <div class="row"><span class="lbl">Час прибуття:</span> <b id="tc-eta">—</b></div>
+    </div>
     <div class="status" id="st">Підключення...</div>
     <div id="map"></div>
-
     <script>
         const u = 'https://unpkg.' + 'com/leaflet@1.9.4/dist/';
         const css = document.createElement('link');
@@ -49,7 +87,7 @@
         document.body.appendChild(js);
 
         function startMap() {
-            const API_URL = 'https://commitment-mobiles-pine-extra.trycloudflare.com/targets';
+            const API_URL = 'https://automatically-thickness-rapidly-granted.trycloudflare.com/targets';
             const map = L.map('map').setView([47.8388, 35.1396], 10);
 
             L.tileLayer('https://{s}.tile.openstreetmap.' + 'org/{z}/{x}/{y}.png', {
@@ -78,6 +116,9 @@
 
             const markers = {};
             const lines = {};
+            let targetsById = {};
+            let selectedId = null;
+            let lastFetchMs = Date.now();
 
             function getEmoji(type) {
                 if (type === 'plane') return '✈️';
@@ -86,11 +127,46 @@
                 return '🚀';
             }
 
+            function formatEta(sec) {
+                const s = Math.max(0, Math.round(sec));
+                const m = Math.floor(s / 60);
+                return `${m} хв ${String(s % 60).padStart(2, '0')} с`;
+            }
+
+            function renderCard() {
+                const card = document.getElementById('target-card');
+                const t = selectedId ? targetsById[selectedId] : null;
+                if (!t) {
+                    card.style.display = 'none';
+                    selectedId = null;
+                    return;
+                }
+                const dtSec = Math.max(0, (Date.now() - lastFetchMs) / 1000);
+                const spd = Number(t.speed || 0);
+                const baseKm = Number(t.remaining_km || 0);
+                const liveKm = t.arrived ? 0 : Math.max(0, baseKm - (spd / 3600) * dtSec);
+                const liveEta = spd > 0 ? (liveKm / spd) * 3600 : 0;
+
+                document.getElementById('tc-from').textContent = t.from_name || '—';
+                document.getElementById('tc-to').textContent = t.to_name || '—';
+                document.getElementById('tc-eta').textContent = t.arrived
+                    ? 'На місці (0.0 км)'
+                    : `${formatEta(liveEta)} (${liveKm.toFixed(1)} км)`;
+                card.style.display = 'block';
+            }
+
+            document.getElementById('tc-close').onclick = () => {
+                selectedId = null;
+                renderCard();
+            };
+
             async function load() {
                 try {
                     const r = await fetch(API_URL);
                     const data = await r.json();
                     const ids = new Set(data.map(x => x.id));
+                    targetsById = Object.fromEntries(data.map(x => [x.id, x]));
+                    lastFetchMs = Date.now();
 
                     for (const k in markers) {
                         if (!ids.has(k)) {
@@ -114,7 +190,12 @@
                             markers[t.id].setLatLng([t.lat, t.lon]);
                             markers[t.id].setIcon(icon);
                         } else {
-                            markers[t.id] = L.marker([t.lat, t.lon], { icon: icon }).addTo(map);
+                            const m = L.marker([t.lat, t.lon], { icon: icon }).addTo(map);
+                            m.on('click', () => {
+                                selectedId = t.id;
+                                renderCard();
+                            });
+                            markers[t.id] = m;
                         }
 
                         if (!t.arrived && (t.lat !== t.end_lat || t.lon !== t.end_lon)) {
@@ -132,6 +213,7 @@
                             delete lines[t.id];
                         }
                     });
+                    renderCard();
                     document.getElementById('st').textContent = 'Цілей на карті: ' + data.length;
                 } catch (e) {
                     document.getElementById('st').textContent = 'Немає звʼязку з ботом';
@@ -139,6 +221,7 @@
             }
 
             setInterval(load, 1500);
+            setInterval(renderCard, 500);
             load();
         }
     </script>
