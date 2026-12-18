@@ -11,7 +11,30 @@
         .status { position: absolute; bottom: 12px; left: 12px; z-index: 1000; background: rgba(255,255,255,0.9); padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: bold; }
         .dark-mode .leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%); }
         .target-wrap { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+        .icon-row { position: relative; display: inline-flex; align-items: center; gap: 3px; }
         .target-icon { font-size: 22px; line-height: 1; filter: drop-shadow(0 1px 3px rgba(0,0,0,0.45)); }
+        .target-count {
+            padding: 0 5px;
+            border-radius: 999px;
+            background: #dc2626;
+            color: #fff;
+            font-size: 10px;
+            font-weight: 800;
+            line-height: 15px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+        }
+        .circling-arc {
+            width: 14px;
+            height: 14px;
+            border: 2.5px solid transparent;
+            border-top-color: #f59e0b;
+            border-right-color: #f59e0b;
+            border-radius: 50%;
+            animation: spin-arc 1.1s linear infinite;
+        }
+        @keyframes spin-arc {
+            to { transform: rotate(360deg); }
+        }
         .target-name {
             margin-top: 2px;
             font-size: 10px;
@@ -74,7 +97,7 @@
     </div>
     <div class="status" id="st">Підключення...</div>
     <div id="map"></div>
-    <script>
+<script>
         const u = 'https://unpkg.' + 'com/leaflet@1.9.4/dist/';
         const css = document.createElement('link');
         css.rel = 'stylesheet';
@@ -111,8 +134,8 @@
                 color: '#dc2626',
                 weight: 2,
                 fillColor: '#ef4444',
-                fillOpacity: 0.22
-            }).addTo(map);
+                fillOpacity: 0.24
+            }).bindPopup('Тимчасово окупована територія').addTo(map);
 
             const markers = {};
             const lines = {};
@@ -124,6 +147,8 @@
                 if (type === 'plane') return '✈️';
                 if (type === 'kab') return '💣';
                 if (type === 'impact') return '💥';
+                if (type === 'molniya') return '⚡';
+                if (type === 'unknown') return '🛸';
                 return '🚀';
             }
 
@@ -149,9 +174,11 @@
 
                 document.getElementById('tc-from').textContent = t.from_name || '—';
                 document.getElementById('tc-to').textContent = t.to_name || '—';
-                document.getElementById('tc-eta').textContent = t.arrived
-                    ? 'На місці (0.0 км)'
-                    : `${formatEta(liveEta)} (${liveKm.toFixed(1)} км)`;
+                document.getElementById('tc-eta').textContent = t.circling
+                    ? 'Кружляє в районі'
+                    : (t.arrived
+                        ? 'На місці (0.0 км)'
+                        : `${formatEta(liveEta)} (${liveKm.toFixed(1)} км)`);
                 card.style.display = 'block';
             }
 
@@ -159,8 +186,7 @@
                 selectedId = null;
                 renderCard();
             };
-
-            async function load() {
+async function load() {
                 try {
                     const r = await fetch(API_URL);
                     const data = await r.json();
@@ -180,8 +206,12 @@
                     }
 
                     data.forEach(t => {
+                        const cnt = Number(t.count || 1);
+                        const badge = cnt >= 2 ? `<span class="target-count">${cnt}</span>` : '';
+                        const arc = t.circling ? '<span class="circling-arc"></span>' : '';
+                        const rot = (t.type === 'molniya' || t.type === 'unknown' || t.circling) ? 0 : (t.bearing - 45);
                         const icon = L.divIcon({
-                            html: `<div class="target-wrap"><div class="target-icon" style="transform: rotate(${t.bearing - 45}deg)">${getEmoji(t.type)}</div><div class="target-name">${t.label}</div></div>`,
+                            html: `<div class="target-wrap"><div class="icon-row"><div class="target-icon" style="transform: rotate(${rot}deg)">${getEmoji(t.type)}</div>${arc}${badge}</div><div class="target-name">${t.label}</div></div>`,
                             className: '',
                             iconAnchor: [25, 15]
                         });
