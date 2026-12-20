@@ -25,7 +25,7 @@
         .panel-box { display: none; position: absolute; z-index: 1150; min-width: 230px; max-width: calc(100vw - 36px); padding: 11px 13px; border-radius: 10px; background: rgba(255, 255, 255, 0.96); color: #111; font-size: 13px; line-height: 1.45; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28); }
         .dark-mode .panel-box { background: rgba(18, 22, 29, 0.95); color: #f3f6fa; }
         #target-card { bottom: 48px; left: 12px; }
-        #legend-panel, #stats-panel { top: 54px; right: 12px; }
+        #legend-panel, #stats-panel, #feedback-panel { top: 54px; right: 12px; }
         .panel-box .row { margin: 3px 0; display: flex; align-items: center; gap: 7px; }
         .panel-box .lbl { opacity: 0.72; }
         .close-btn { float: right; margin-left: 8px; border: 0; background: none; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; opacity: 0.72; }
@@ -35,6 +35,7 @@
     <div class="top-bar">
         <button class="btn" id="btn-legend">Довідка</button>
         <button class="btn" id="btn-stats">Підрахунок тривог та відбою</button>
+        <button class="btn" id="btn-feedback">Звʼязок з адміном</button>
         <button class="btn" onclick="document.body.classList.remove('dark-mode')">☀️ Світла</button>
         <button class="btn" onclick="document.body.classList.add('dark-mode')">🌙 Темна</button>
     </div>
@@ -51,6 +52,13 @@
             <div style="margin-top:4px;">За місяць (<span id="st-m-key">—</span>): тривог — <b id="st-m-alert">0</b>, відбоїв — <b id="st-m-clear">0</b></div>
         </div>
     </div>
+    <div class="panel-box" id="feedback-panel">
+        <button class="close-btn" id="fb-close" aria-label="Закрити">&times;</button>
+        <b>Анонімне повідомлення адміну</b>
+        <textarea id="fb-text" rows="3" style="width:100%;margin-top:6px;box-sizing:border-box;border-radius:6px;border:1px solid #94a3b8;padding:6px;" placeholder="Напишіть помилку або пропозицію..."></textarea>
+        <button class="btn" id="fb-send" style="margin-top:6px;width:100%;">Надіслати</button>
+        <div id="fb-status" style="margin-top:4px;font-size:12px;"></div>
+    </div>
     <div class="panel-box" id="target-card">
         <button class="close-btn" id="tc-close" aria-label="Закрити">&times;</button>
         <div class="row" id="tc-type-row" style="display:none;"><span class="lbl">Тип:</span> <b id="tc-type">—</b></div>
@@ -59,9 +67,9 @@
         <div class="row"><span class="lbl">Час прибуття:</span> <b id="tc-eta">—</b></div>
     </div>
     <div class="status" id="st">Підключення...</div>
-    <div class="alert-pill" id="alert-pill">Офіційний статус: —</div>
+    <div class="alert-pill" id="alert-pill">Запоріжжя: —</div>
     <div id="map"></div>
-    <script>
+<script>
         const u = 'https://unpkg.' + 'com/leaflet@1.9.4/dist/';
         const css = document.createElement('link');
         css.rel = 'stylesheet';
@@ -74,78 +82,42 @@
         document.body.appendChild(js);
 
         function startMap() {
-            const BASE_URL = 'https://mainly-its-semiconductor-three.trycloudflare.com';
+            const BASE_URL = 'https://drinks-value-legends-believed.trycloudflare.com';
             const API_URL = BASE_URL + '/targets';
             const STATE_URL = BASE_URL + '/state';
-            const map = L.map('map').setView([47.8388, 35.1396], 8);
+            const FEEDBACK_URL = BASE_URL + '/feedback';
+            const map = L.map('map').setView([47.8388, 35.1396], 9);
 
             L.tileLayer('https://{s}.tile.openstreetmap.' + 'org/{z}/{x}/{y}.png', {
                 maxZoom: 19
             }).addTo(map);
 
-            const occupiedStyle = {
-                color: '#b91c1c',
-                weight: 1.4,
-                opacity: 0.9,
-                lineJoin: 'round',
-                lineCap: 'round',
-                fillColor: '#dc2626',
-                fillOpacity: 0.22
-            };
+            const occupiedZone = [
+                [47.4600, 34.4000],
+                [47.4500, 35.2500],
+                [47.5550, 35.3600],
+                [47.4600, 35.6000],
+                [47.4400, 35.8500],
+                [47.5600, 36.2800],
+                [47.6200, 36.6500],
+                [46.6000, 37.1000],
+                [46.1000, 35.3000],
+                [46.5000, 34.3000]
+            ];
+            L.polygon(occupiedZone, {
+                color: '#dc2626',
+                weight: 2,
+                fillColor: '#ef4444',
+                fillOpacity: 0.24
+            }).bindPopup('Тимчасово окупована територія').addTo(map);
 
-            function buildDeepStateUrl(daysAgo) {
-                const d = new Date(Date.now() - daysAgo * 86400000);
-                const y = d.getFullYear();
-                const m = String(d.getMonth() + 1).padStart(2, '0');
-                const day = String(d.getDate()).padStart(2, '0');
-                return `https://githubusercontent.com{y}${m}${day}.geojson`;
-            }
-
-            async function loadOccupiedLayer() {
-                for (let back = 0; back <= 3; back++) {
-                    try {
-                        const r = await fetch(buildDeepStateUrl(back));
-                        if (!r.ok) continue;
-                        const geojson = await r.json();
-                        L.geoJSON(geojson, {
-                            style: occupiedStyle,
-                            smoothFactor: 0.6
-                        }).bindPopup('Тимчасово окупована територія').addTo(map);
-                        return;
-                    } catch (e) {}
-                }
-                const fallbackZones = [
-                    [
-                        [49.92, 38.02], [49.72, 38.68], [49.55, 39.55], [49.28, 40.12],
-                        [48.62, 39.96], [48.12, 39.72], [47.78, 38.88], [47.24, 38.22],
-                        [47.09, 37.55], [46.88, 37.12], [46.75, 36.78], [46.64, 36.12],
-                        [46.32, 35.38], [46.12, 34.82], [46.15, 33.68], [46.12, 32.92],
-                        [46.25, 32.52], [46.52, 32.58], [46.63, 32.78], [46.78, 33.36],
-                        [47.12, 33.92], [47.42, 34.45], [47.46, 35.12], [47.45, 35.28],
-                        [47.55, 35.38], [47.46, 35.62], [47.44, 35.95], [47.56, 36.28],
-                        [47.62, 36.68], [47.78, 37.12], [47.92, 37.42], [48.18, 37.82],
-                        [48.42, 37.98], [48.78, 38.08], [49.18, 38.12], [49.55, 37.98]
-                    ],
-                    [
-                        [46.16, 33.68], [45.95, 34.85], [45.32, 36.62],
-                        [44.40, 34.15], [44.58, 33.42], [45.35, 32.48]
-                    ]
-                ];
-                fallbackZones.forEach(poly => {
-                    L.polygon(poly, { ...occupiedStyle, smoothFactor: 0.6 })
-                        .bindPopup('Тимчасово окупована територія')
-                        .addTo(map);
-                });
-            }
-            loadOccupiedLayer();
             const markers = {};
             const lines = {};
             let targetsById = {};
             let selectedId = null;
             let lastFetchMs = Date.now();
             let alertState = { active: false, started_at: null, ended_at: null };
-
-            function getTargetSvg(type) {
+function getTargetSvg(type) {
                 const s = '#111827';
                 if (type === 'plane') {
                     return `<svg viewBox="0 0 32 32" width="24" height="24">
@@ -182,6 +154,7 @@
                           fill="#ef4444" stroke="${s}" stroke-width="1.3" stroke-linejoin="round"/>
                 </svg>`;
             }
+
             const legendItems = [
                 ['plane', 'Су-34 / Су-35 — 900 км/год'],
                 ['kab', 'КАБ — 600 км/год'],
@@ -194,43 +167,65 @@
             document.getElementById('legend-list').innerHTML = legendItems
                 .map(([tp, txt]) => `<div class="row">${getTargetSvg(tp)}<span>${txt}</span></div>`)
                 .join('');
-
-            function togglePanel(showId) {
-                ['legend-panel', 'stats-panel'].forEach(id => {
+function togglePanel(showId) {
+                ['legend-panel', 'stats-panel', 'feedback-panel'].forEach(id => {
                     const el = document.getElementById(id);
                     el.style.display = (id === showId && el.style.display !== 'block') ? 'block' : 'none';
                 });
             }
             document.getElementById('btn-legend').onclick = () => togglePanel('legend-panel');
             document.getElementById('btn-stats').onclick = () => togglePanel('stats-panel');
+            document.getElementById('btn-feedback').onclick = () => togglePanel('feedback-panel');
             document.getElementById('lg-close').onclick = () => { document.getElementById('legend-panel').style.display = 'none'; };
             document.getElementById('sp-close').onclick = () => { document.getElementById('stats-panel').style.display = 'none'; };
+            document.getElementById('fb-close').onclick = () => { document.getElementById('feedback-panel').style.display = 'none'; };
+            document.getElementById('fb-send').onclick = async () => {
+                const txt = document.getElementById('fb-text').value.trim();
+                const st = document.getElementById('fb-status');
+                if (!txt) return;
+                try {
+                    const r = await fetch(FEEDBACK_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ message: txt })
+                    });
+                    const res = await r.json();
+                    if (res.ok) {
+                        document.getElementById('fb-text').value = '';
+                        st.textContent = 'Надіслано анонімно';
+                    } else {
+                        st.textContent = 'Не вдалося надіслати';
+                    }
+                } catch (e) {
+                    st.textContent = 'Немає звʼязку з ботом';
+                }
+            };
 
-            function formatEta(sec) {
-                const s = Math.max(0, Math.round(sec));
-                const m = Math.floor(s / 60);
-                return `${m} хв ${String(s % 60).padStart(2, '0')} с`;
+            function formatDurationHm(sec) {
+                const totalMin = Math.max(0, Math.floor(sec / 60));
+                const h = Math.floor(totalMin / 60);
+                const m = totalMin % 60;
+                return `${h} год ${m} хв`;
             }
 
             function renderAlertPill() {
                 const pill = document.getElementById('alert-pill');
+                const nowSec = Date.now() / 1000;
                 if (alertState.active && alertState.started_at) {
-                    const dur = Math.max(0, Math.floor(Date.now() / 1000 - alertState.started_at));
-                    const h = Math.floor(dur / 3600);
-                    const m = Math.floor((dur % 3600) / 60);
-                    const s = dur % 60;
                     pill.classList.add('active');
-                    pill.textContent = `Тривога: ${h > 0 ? h + ' год ' : ''}${m} хв ${String(s).padStart(2, '0')} с`;
+                    pill.textContent = `Тривога в ЗП: ${formatDurationHm(nowSec - alertState.started_at)}`;
                 } else if (alertState.ended_at) {
-                    const dt = new Date(alertState.ended_at * 1000);
-                    const hh = String(dt.getHours()).padStart(2, '0');
-                    const mm = String(dt.getMinutes()).padStart(2, '0');
                     pill.classList.remove('active');
-                    pill.textContent = `Відбій о ${hh}:${mm}`;
+                    pill.textContent = `Відбій у ЗП: ${formatDurationHm(nowSec - alertState.ended_at)}`;
                 } else {
                     pill.classList.remove('active');
-                    pill.textContent = 'Офіційний статус: —';
+                    pill.textContent = 'Запоріжжя: —';
                 }
+            }
+function formatEta(sec) {
+                const s = Math.max(0, Math.round(sec));
+                const m = Math.floor(s / 60);
+                return `${m} хв ${String(s % 60).padStart(2, '0')} с`;
             }
 
             function renderCard() {
@@ -257,7 +252,7 @@
                 document.getElementById('tc-from').textContent = t.from_name || '—';
                 document.getElementById('tc-to').textContent = t.to_name || '—';
                 document.getElementById('tc-eta').textContent = t.circling
-                    ? 'Кружляє в районі'
+                    ? ''
                     : (t.arrived ? 'На місці (0.0 км)' : `${formatEta(liveEta)} (${liveKm.toFixed(1)} км)`);
                 card.style.display = 'block';
             }
@@ -266,6 +261,7 @@
                 selectedId = null;
                 renderCard();
             };
+
             async function loadState() {
                 try {
                     const r = await fetch(STATE_URL);
